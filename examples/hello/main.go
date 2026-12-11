@@ -11,8 +11,9 @@ import (
 )
 
 type State struct {
-	x, y  int
-	ready bool
+	x, y   int
+	dx, dy int
+	ready  bool
 }
 
 func newCell(s string) *uv.Cell {
@@ -41,16 +42,27 @@ func draw(scr *uv.TerminalScreen, p *uv.Cell, s State) {
 }
 
 func update(scr *uv.TerminalScreen, s *State) {
+	if !s.ready {
+		return
+	}
+
 	bounds := scr.Bounds()
 
-	// move x
-	s.x += 1
+	s.x += s.dx
+	s.y += s.dy
+
+	if s.x < 0 {
+		s.x = bounds.Dx() - 1
+	}
 
 	if s.x >= bounds.Dx() {
 		s.x = 0
 	}
 
-	// in case we fall out of screen
+	if s.y < 0 {
+		s.y = bounds.Dy() - 1
+	}
+
 	if s.y >= bounds.Dy() {
 		s.y = 0
 	}
@@ -81,6 +93,7 @@ func run(t *uv.Terminal) error {
 				// compute initial state
 				if !cellState.ready {
 					bounds := scr.Bounds()
+					cellState.dx = 1
 					cellState.x = bounds.Dx() / 2
 					cellState.y = bounds.Dy() / 2
 					cellState.ready = true
@@ -88,7 +101,20 @@ func run(t *uv.Terminal) error {
 
 				draw(scr, cell, cellState)
 			case uv.KeyPressEvent:
-				if ev.MatchString("q") || ev.MatchString("ctrl+c") {
+				switch ev.String() {
+				case "left":
+					cellState.dx = -1
+					cellState.dy = 0
+				case "right":
+					cellState.dx = 1
+					cellState.dy = 0
+				case "up":
+					cellState.dx = 0
+					cellState.dy = -1
+				case "down":
+					cellState.dx = 0
+					cellState.dy = 1
+				case "q", "ctrl+c":
 					return nil
 				}
 			}
