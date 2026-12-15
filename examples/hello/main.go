@@ -6,23 +6,15 @@ import (
 	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/charmbracelet/ultraviolet/screen"
-	"github.com/charmbracelet/x/ansi"
+
+	px "planetario.sh/pixie"
+	"planetario.sh/pixie/internal/raster"
 )
 
 type State struct {
 	x, y   int
 	dx, dy int
 	ready  bool
-}
-
-func newCell(s string) *uv.Cell {
-	style := uv.Style{
-		Fg: color.RGBA{R: 160, G: 32, B: 240, A: 255},
-		Bg: ansi.White,
-	}
-
-	return &uv.Cell{Content: s, Width: 1, Style: style}
 }
 
 func main() {
@@ -33,37 +25,37 @@ func main() {
 	}
 }
 
-func draw(scr *uv.TerminalScreen, p *uv.Cell, s State) {
-	screen.Clear(scr)
-	scr.SetCell(s.x, s.y, p)
+func draw(scr *uv.TerminalScreen, pixels *px.Screen, s State) {
+	pixels.Clear(color.Black)
+
+	pixels.Set(s.x, s.y, color.RGBA{R: 221, G: 120, B: 120, A: 255})
+	raster.Draw(scr, pixels.Image(), 0, 0)
 
 	scr.Render()
 	scr.Flush()
 }
 
-func update(scr *uv.TerminalScreen, s *State) {
+func update(pixels *px.Screen, s *State) {
 	if !s.ready {
 		return
 	}
-
-	bounds := scr.Bounds()
 
 	s.x += s.dx
 	s.y += s.dy
 
 	if s.x < 0 {
-		s.x = bounds.Dx() - 1
+		s.x = pixels.Width() - 1
 	}
 
-	if s.x >= bounds.Dx() {
+	if s.x >= pixels.Width() {
 		s.x = 0
 	}
 
 	if s.y < 0 {
-		s.y = bounds.Dy() - 1
+		s.y = pixels.Height() - 1
 	}
 
-	if s.y >= bounds.Dy() {
+	if s.y >= pixels.Height() {
 		s.y = 0
 	}
 }
@@ -71,6 +63,8 @@ func update(scr *uv.TerminalScreen, s *State) {
 func run(t *uv.Terminal) error {
 	scr := t.Screen()
 	scr.EnterAltScreen()
+
+	pixels := px.NewScreen(0, 0)	
 
 	if err := t.Start(); err != nil {
 		return err
@@ -80,8 +74,7 @@ func run(t *uv.Terminal) error {
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 
-	cell := newCell("▀")
-	cellState := State{ready: false}
+	state := State{ready: false}
 
 	for {
 		select {
@@ -89,38 +82,38 @@ func run(t *uv.Terminal) error {
 			switch ev := ev.(type) {
 			case uv.WindowSizeEvent:
 				scr.Resize(ev.Width, ev.Height)
+				pixels = px.NewScreen(ev.Width, ev.Height * 2)
 
 				// compute initial state
-				if !cellState.ready {
-					bounds := scr.Bounds()
-					cellState.dx = 1
-					cellState.x = bounds.Dx() / 2
-					cellState.y = bounds.Dy() / 2
-					cellState.ready = true
+				if !state.ready {
+					state.dx = 1
+					state.x = pixels.Width() / 2
+					state.y = pixels.Height() / 2
+					state.ready = true
 				}
 
-				draw(scr, cell, cellState)
+				draw(scr, pixels, state)
 			case uv.KeyPressEvent:
 				switch ev.String() {
 				case "left":
-					cellState.dx = -1
-					cellState.dy = 0
+					state.dx = -1
+					state.dy = 0
 				case "right":
-					cellState.dx = 1
-					cellState.dy = 0
+					state.dx = 1
+					state.dy = 0
 				case "up":
-					cellState.dx = 0
-					cellState.dy = -1
+					state.dx = 0
+					state.dy = -1
 				case "down":
-					cellState.dx = 0
-					cellState.dy = 1
+					state.dx = 0
+					state.dy = 1
 				case "q", "ctrl+c":
 					return nil
 				}
 			}
 		case <-ticker.C:
-			update(scr, &cellState)
-			draw(scr, cell, cellState)
+			update(pixels, &state)
+			draw(scr, pixels, state)
 		}
 	}
 }
